@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>🍏 Offline Calorie Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin: 0;
+      padding: 0;
+      background: #f9fff9;
+    }
+    header {
+      background: #4CAF50;
+      color: white;
+      padding: 20px;
+      font-size: 24px;
+    }
+    #searchBox {
+      margin: 20px;
+    }
+    select, input, button {
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      margin: 5px;
+    }
+    select[multiple] {
+      width: 200px;
+    }
+    input {
+      width: 100px;
+    }
+    button {
+      background: #4CAF50;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #45a049;
+    }
+    #result, #log {
+      margin: 20px auto;
+      width: 60%;
+      padding: 20px;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      background: #fff;
+      font-size: 18px;
+      box-shadow: 0px 2px 6px rgba(0,0,0,0.1);
+    }
+    #log ul {
+      list-style: none;
+      padding: 0;
+    }
+    #log li {
+      background: #eef;
+      margin: 5px;
+      padding: 8px;
+      border-radius: 6px;
+    }
+    canvas {
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <header>🍏 Offline Calorie Tracker</header>
+
+  <div id="searchBox">
+    <p>Select Food(s):</p>
+    <select id="foodSelect" multiple size="6" onchange="showCombinedCalories()">
+      <option value="Banana">Banana</option>
+      <option value="Apple">Apple</option>
+      <option value="Rice">Rice</option>
+      <option value="Egg">Egg</option>
+      <option value="Bread">Bread</option>
+      <option value="Chicken">Chicken Breast</option>
+      <option value="Milk">Milk</option>
+      <option value="Cheese">Cheese</option>
+      <option value="Potato">Potato</option>
+      <option value="Tomato">Tomato</option>
+      <option value="Carrot">Carrot</option>
+      <option value="Peanut Butter">Peanut Butter</option>
+    </select>
+    <input type="number" id="quantity" placeholder="grams" min="1" value="100" onchange="showCombinedCalories()">
+  </div>
+
+  <div id="result"></div>
+
+  <div id="log">
+    <h3>📋 Daily Food Log</h3>
+    <ul id="foodLog"></ul>
+    <h4 id="totalCalories">Total: 0 kcal</h4>
+    <button onclick="clearLog()">🗑️ Clear Log</button>
+  </div>
+
+  <canvas id="calorieChart" width="400" height="200"></canvas>
+
+  <script>
+    let totalCalories = 0;
+    let dailyGoal = 2000;
+    let calorieChart;
+
+    // Expanded food database (per 100g)
+    const foodDB = {
+      "Banana": {calories: 89, carbs: 23, protein: 1.1, fat: 0.3},
+      "Rice": {calories: 130, carbs: 28, protein: 2.7, fat: 0.3},
+      "Egg": {calories: 155, carbs: 1.1, protein: 13, fat: 11},
+      "Apple": {calories: 52, carbs: 14, protein: 0.3, fat: 0.2},
+      "Bread": {calories: 265, carbs: 49, protein: 9, fat: 3.2},
+      "Chicken": {calories: 165, carbs: 0, protein: 31, fat: 3.6},
+      "Milk": {calories: 61, carbs: 5, protein: 3.2, fat: 3.3},
+      "Cheese": {calories: 402, carbs: 1.3, protein: 25, fat: 33},
+      "Potato": {calories: 77, carbs: 17, protein: 2, fat: 0.1},
+      "Tomato": {calories: 18, carbs: 3.9, protein: 0.9, fat: 0.2},
+      "Carrot": {calories: 41, carbs: 10, protein: 0.9, fat: 0.2},
+      "Peanut Butter": {calories: 588, carbs: 20, protein: 25, fat: 50}
+    };
+
+    // Show combined calories for multiple selections
+    function showCombinedCalories() {
+      let select = document.getElementById("foodSelect");
+      let grams = parseInt(document.getElementById("quantity").value) || 100;
+
+      let selectedFoods = Array.from(select.selectedOptions).map(opt => opt.value);
+      if (selectedFoods.length === 0) {
+        document.getElementById("result").innerHTML = "";
+        return;
+      }
+
+      let totalSelectedCalories = 0;
+      let displayText = "";
+
+      selectedFoods.forEach(food => {
+        let nutrients = foodDB[food];
+        let factor = grams / 100;
+        let calories = (nutrients.calories * factor).toFixed(1);
+        let carbs = (nutrients.carbs * factor).toFixed(1);
+        let protein = (nutrients.protein * factor).toFixed(1);
+        let fat = (nutrients.fat * factor).toFixed(1);
+
+        totalSelectedCalories += parseFloat(calories);
+
+        displayText += `
+          <h3>${food} (${grams} g)</h3>
+          <p>Calories: ${calories} kcal | Carbs: ${carbs} g | Protein: ${protein} g | Fat: ${fat} g</p>
+        `;
+      });
+
+      displayText += `<h2>Total Combined Calories: ${totalSelectedCalories.toFixed(1)} kcal</h2>`;
+      displayText += `<button onclick="addMultipleToLog(${grams})">➕ Add All to Log</button>`;
+
+      document.getElementById("result").innerHTML = displayText;
+    }
+
+    // Add all selected foods to the log
+    function addMultipleToLog(grams) {
+      let select = document.getElementById("foodSelect");
+      let selectedFoods = Array.from(select.selectedOptions).map(opt => opt.value);
+
+      selectedFoods.forEach(food => {
+        let nutrients = foodDB[food];
+        let factor = grams / 100;
+        let calories = (nutrients.calories * factor).toFixed(1);
+        addToLog(food, calories, grams);
+      });
+
+      // Deselect after adding
+      select.selectedIndex = -1;
+      document.getElementById("result").innerHTML = "";
+    }
+
+    // Add single item to log (used internally)
+    function addToLog(name, calories, grams) {
+      totalCalories += parseFloat(calories);
+
+      let li = document.createElement("li");
+      li.textContent = `${name} (${grams} g) → ${calories} kcal`;
+      document.getElementById("foodLog").appendChild(li);
+
+      document.getElementById("totalCalories").textContent = `Total: ${totalCalories.toFixed(1)} kcal`;
+
+      updateChart();
+      saveLog();
+    }
+
+    // Update Chart.js doughnut
+    function updateChart() {
+      let ctx = document.getElementById("calorieChart").getContext("2d");
+      if (calorieChart) calorieChart.destroy();
+      calorieChart = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels: ["Consumed", "Remaining"],
+          datasets: [{
+            data: [totalCalories, Math.max(dailyGoal - totalCalories, 0)],
+            backgroundColor: ["#4CAF50", "#ddd"]
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { position: "bottom" } }
+        }
+      });
+    }
+
+    // Save to localStorage
+    function saveLog() {
+      let logItems = [];
+      document.querySelectorAll("#foodLog li").forEach(li => logItems.push(li.textContent));
+      localStorage.setItem("foodLog", JSON.stringify(logItems));
+      localStorage.setItem("totalCalories", totalCalories);
+    }
+
+    // Load from localStorage
+    function loadLog() {
+      let savedLog = JSON.parse(localStorage.getItem("foodLog")) || [];
+      totalCalories = parseFloat(localStorage.getItem("totalCalories")) || 0;
+
+      savedLog.forEach(item => {
+        let li = document.createElement("li");
+        li.textContent = item;
+        document.getElementById("foodLog").appendChild(li);
+      });
+
+      document.getElementById("totalCalories").textContent = `Total: ${totalCalories.toFixed(1)} kcal`;
+      updateChart();
+    }
+
+    // Clear log
+    function clearLog() {
+      totalCalories = 0;
+      document.getElementById("foodLog").innerHTML = "";
+      document.getElementById("totalCalories").textContent = "Total: 0 kcal";
+      updateChart();
+      localStorage.removeItem("foodLog");
+      localStorage.removeItem("totalCalories");
+    }
+
+    // Load on start
+    window.onload = loadLog;
+  </script>
+</body>
+</html>
